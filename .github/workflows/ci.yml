@@ -1,0 +1,119 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  POETRY_VERSION: "2.5.3"
+  TWINE_VERSION: "7.0.0"
+  PYTEST_VERSION: "9.2.0"
+  PYTEST_COV_VERSION: "7.1.0"
+  HTTPX_VERSION: "0.29.0"
+
+jobs:
+  test:
+    name: Unit tests (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Lowest supported runtime (requires-python) and current stable runtime, both resolved with freshpin.
+        python-version: ["3.13", "3.15"]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install Poetry
+        run: pipx install poetry==${POETRY_VERSION}
+
+      - name: Validate pyproject.toml and poetry.lock
+        run: poetry check --lock
+
+      - name: Install project with dev dependencies
+        run: poetry install --no-interaction
+
+      - name: Run unit tests (in-memory store, no Milvus server required)
+        run: poetry run pytest --cov=milvus_mssc --cov-report=term-missing --cov-fail-under=75
+
+  package:
+    name: Build sdist + wheel (Poetry / PyPI format)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Install Poetry
+        run: pipx install poetry==${POETRY_VERSION}
+
+      - name: Validate pyproject.toml and poetry.lock
+        run: poetry check --lock
+
+      - name: Build sdist and wheel with Poetry
+        run: poetry build
+
+      - name: Inspect built distributions
+        run: |
+          ls -lh dist/
+          python -m zipfile -l dist/*.whl
+          tar -tzf dist/*.tar.gz | head -n 60
+
+      - name: Check distribution metadata with twine
+        run: |
+          pipx install twine==${TWINE_VERSION}
+          twine check dist/*
+
+      - name: Install built wheel into a clean virtual environment
+        run: |
+          python -m venv /tmp/wheel-venv
+          /tmp/wheel-venv/bin/python -m pip install --upgrade pip
+          /tmp/wheel-venv/bin/python -m pip install dist/*.whl
+          /tmp/wheel-venv/bin/milvus-mssc version
+          /tmp/wheel-venv/bin/python - <<'PY'
+          import importlib.metadata as metadata
+
+          import milvus_mssc
+
+          dist = metadata.distribution("milvus-manufacturing-supply-chain")
+          entry_points = [ep.name for ep in dist.entry_points]
+          print("installed version:", dist.version)
+          print("entry points:", entry_points)
+          assert milvus_mssc.__version__ == dist.version
+          assert "milvus-mssc" in entry_points
+          PY
+
+      - name: Run test suite against the installed wheel (no Milvus server required)
+        run: |
+          /tmp/wheel-venv/bin/python -m pip install \
+            "pytest==${PYTEST_VERSION}" \
+            "pytest-cov==${PYTEST_COV_VERSION}" \
+            "httpx==${HTTPX_VERSION}"
+          /tmp/wheel-venv/bin/python -m pytest -q tests \
+            --cov=milvus_mssc --cov-report=term-missing --cov-fail-under=75
+
+      - name: Upload distributions
+        uses: actions/upload-artifact@v7
+        with:
+          name: python-distributions
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
