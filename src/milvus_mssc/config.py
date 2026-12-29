@@ -12,6 +12,8 @@ DEFAULT_EMBEDDING_DIM = 256
 
 ENV_MILVUS_URI = "MILVUS_URI"
 ENV_MILVUS_TOKEN = "MILVUS_TOKEN"
+ENV_MILVUS_USER = "MILVUS_USER"
+ENV_MILVUS_PASSWORD = "MILVUS_PASSWORD"
 ENV_MILVUS_DB_NAME = "MILVUS_DB_NAME"
 ENV_COLLECTION = "MSS_COLLECTION"
 ENV_EMBEDDING_DIM = "MSS_EMBEDDING_DIM"
@@ -23,6 +25,8 @@ class Settings:
 
     milvus_uri: str = DEFAULT_MILVUS_URI
     milvus_token: str = ""
+    milvus_user: str = ""
+    milvus_password: str = ""
     milvus_db_name: str = ""
     collection_name: str = DEFAULT_COLLECTION_NAME
     embedding_dim: int = DEFAULT_EMBEDDING_DIM
@@ -36,6 +40,8 @@ class Settings:
             raise ValueError("embedding_dim must be an integer")
         if self.embedding_dim < 8:
             raise ValueError("embedding_dim must be >= 8")
+        if bool(self.milvus_user) != bool(self.milvus_password):
+            raise ValueError("milvus_user and milvus_password must be provided together")
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> "Settings":
@@ -48,6 +54,8 @@ class Settings:
         return cls(
             milvus_uri=env.get(ENV_MILVUS_URI, DEFAULT_MILVUS_URI),
             milvus_token=env.get(ENV_MILVUS_TOKEN, ""),
+            milvus_user=env.get(ENV_MILVUS_USER, ""),
+            milvus_password=env.get(ENV_MILVUS_PASSWORD, ""),
             milvus_db_name=env.get(ENV_MILVUS_DB_NAME, ""),
             collection_name=env.get(ENV_COLLECTION, DEFAULT_COLLECTION_NAME),
             embedding_dim=embedding_dim,

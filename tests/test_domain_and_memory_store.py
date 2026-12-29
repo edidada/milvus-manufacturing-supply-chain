@@ -96,6 +96,23 @@ def test_settings_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
     assert configured.collection_name == "materials_v2"
     assert configured.embedding_dim == 512
 
+    basic_auth = Settings.from_env(
+        {
+            "MILVUS_URI": "http://localhost:19530",
+            "MILVUS_USER": "root",
+            "MILVUS_PASSWORD": "secret",
+            "MILVUS_DB_NAME": "default",
+        }
+    )
+    assert basic_auth.milvus_user == "root"
+    assert basic_auth.milvus_password == "secret"
+    assert basic_auth.milvus_db_name == "default"
+    assert basic_auth.milvus_token == ""
+
+    with pytest.raises(ValueError):
+        Settings(milvus_user="root")
+    with pytest.raises(ValueError):
+        Settings(milvus_password="secret")
     with pytest.raises(ValueError):
         Settings.from_env({"MSS_EMBEDDING_DIM": "abc"})
     with pytest.raises(ValueError):

@@ -27,23 +27,17 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
-    parser.add_argument(
-        "--backend",
-        choices=("milvus", "memory"),
-        default="milvus",
-        help="向量存储后端：milvus 连接真实 Milvus 服务；memory 为进程内实现（离线演示/测试）",
-    )
-    parser.add_argument("--csv", help="物料主数据 CSV 路径；提供后会在执行命令前加载并写入向量库")
-    parser.add_argument("--collection", help="覆盖 MSS_COLLECTION 指定的 Milvus collection 名称")
-    parser.add_argument("--uri", help="覆盖 MILVUS_URI 指定的 Milvus 连接地址")
-    parser.add_argument("--embedding-dim", type=int, help="覆盖 MSS_EMBEDDING_DIM 指定的向量维度")
+    # Runtime options can be supplied either before or after the subcommand.
+    _add_runtime_options(parser, defaults=True)
 
     subparsers = parser.add_subparsers(dest="command", metavar="COMMAND")
 
     index_parser = subparsers.add_parser("index", help="将 --csv 指定的物料主数据写入向量库")
+    _add_runtime_options(index_parser, defaults=False)
     index_parser.set_defaults(handler=_handle_index)
 
     search_parser = subparsers.add_parser("search", help="相似物料检索")
+    _add_runtime_options(search_parser, defaults=False)
     search_parser.add_argument("query", help="查询描述，例如：深沟球轴承 6205 双面橡胶密封")
     search_parser.add_argument("--limit", type=int, default=10)
     search_parser.add_argument("--category", help="按物料分类精确过滤")
@@ -57,17 +51,20 @@ def build_parser() -> argparse.ArgumentParser:
     search_parser.set_defaults(handler=_handle_search)
 
     classify_parser = subparsers.add_parser("classify", help="物料自动分类")
+    _add_runtime_options(classify_parser, defaults=False)
     classify_parser.add_argument("description", help="待分类物料描述")
     classify_parser.add_argument("--top-k", type=int, default=5)
     classify_parser.set_defaults(handler=_handle_classify)
 
     match_parser = subparsers.add_parser("match", help="机型适配物料匹配")
+    _add_runtime_options(match_parser, defaults=False)
     match_parser.add_argument("description", help="待匹配物料描述")
     match_parser.add_argument("--model", required=True, help="目标机型编码，例如 AGV-200")
     match_parser.add_argument("--limit", type=int, default=5)
     match_parser.set_defaults(handler=_handle_match)
 
     advise_parser = subparsers.add_parser("advise", help="采购决策辅助（参考历史决策并提示疑似重复物料）")
+    _add_runtime_options(advise_parser, defaults=False)
     advise_parser.add_argument("--description", required=True, help="新物料描述")
     advise_parser.add_argument("--material-code", default="MAT-NEW-000001")
     advise_parser.add_argument("--category", default="未分类")
@@ -93,6 +90,7 @@ def build_parser() -> argparse.ArgumentParser:
     advise_parser.set_defaults(handler=_handle_advise)
 
     serve_parser = subparsers.add_parser("serve", help="启动 HTTP 服务（FastAPI + Uvicorn）")
+    _add_runtime_options(serve_parser, defaults=False)
     serve_parser.add_argument("--host", default="127.0.0.1")
     serve_parser.add_argument("--port", type=int, default=8000)
     serve_parser.set_defaults(handler=_handle_serve)
@@ -101,6 +99,38 @@ def build_parser() -> argparse.ArgumentParser:
     version_parser.set_defaults(handler=_handle_version)
 
     return parser
+
+
+def _add_runtime_options(parser: argparse.ArgumentParser, *, defaults: bool) -> None:
+    """Register connection/runtime options; subcommands use SUPPRESS so global values survive."""
+
+    parser.add_argument(
+        "--backend",
+        choices=("milvus", "memory"),
+        default="milvus" if defaults else argparse.SUPPRESS,
+        help="向量存储后端：milvus 连接真实 Milvus 服务；memory 为进程内实现（离线演示/测试）",
+    )
+    parser.add_argument(
+        "--csv",
+        default=None if defaults else argparse.SUPPRESS,
+        help="物料主数据 CSV 路径；提供后会在执行命令前加载并写入向量库",
+    )
+    parser.add_argument(
+        "--collection",
+        default=None if defaults else argparse.SUPPRESS,
+        help="覆盖 MSS_COLLECTION 指定的 Milvus collection 名称",
+    )
+    parser.add_argument(
+        "--uri",
+        default=None if defaults else argparse.SUPPRESS,
+        help="覆盖 MILVUS_URI 指定的 Milvus 连接地址",
+    )
+    parser.add_argument(
+        "--embedding-dim",
+        type=int,
+        default=None if defaults else argparse.SUPPRESS,
+        help="覆盖 MSS_EMBEDDING_DIM 指定的向量维度",
+    )
 
 
 def _build_service(args: argparse.Namespace) -> tuple[MaterialIntelligenceService, int]:

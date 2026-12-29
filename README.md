@@ -56,8 +56,10 @@ poetry run milvus-mssc --backend memory --csv data/material_master.csv advise --
 ### 连接 Milvus 运行
 
 ```bash
-export MILVUS_URI="http://127.0.0.1:19530"   # 或 Zilliz Cloud 的 https 地址
-export MILVUS_TOKEN="root:Milvus"            # 按需
+export MILVUS_URI="http://127.0.0.1:19530"   # 或 Zilliz Cloud 的 https 地址；TLS 开启时使用 https://
+export MILVUS_USER="root"
+export MILVUS_PASSWORD="your-password"       # 或改用 export MILVUS_TOKEN="root:your-password"
+export MILVUS_DB_NAME="default"
 poetry run milvus-mssc index --csv data/material_master.csv
 poetry run milvus-mssc search "深沟球轴承 6205 双面橡胶密封" --category 轴承 --model LAPTOP-K14
 poetry run milvus-mssc serve --host 0.0.0.0 --port 8000
@@ -89,9 +91,11 @@ API 文档在服务启动后可访问 `/docs`。
 
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
-| `MILVUS_URI` | `http://localhost:19530` | Milvus 连接地址 |
-| `MILVUS_TOKEN` | 空 | 认证 token，例如 `root:Milvus` |
-| `MILVUS_DB_NAME` | 空 | 数据库名 |
+| `MILVUS_URI` | `http://localhost:19530` | Milvus 连接地址（TLS 关闭用 `http://`，开启用 `https://`） |
+| `MILVUS_TOKEN` | 空 | 认证 token，例如 `root:Milvus`；与 `MILVUS_USER`/`MILVUS_PASSWORD` 二选一 |
+| `MILVUS_USER` | 空 | 用户名（需与 `MILVUS_PASSWORD` 同时设置） |
+| `MILVUS_PASSWORD` | 空 | 密码（需与 `MILVUS_USER` 同时设置） |
+| `MILVUS_DB_NAME` | 空（服务端默认 `default`） | 数据库名 |
 | `MSS_COLLECTION` | `manufacturing_materials` | Collection 名称 |
 | `MSS_EMBEDDING_DIM` | `256` | 稠密向量维度，需与 Embedder 一致 |
 

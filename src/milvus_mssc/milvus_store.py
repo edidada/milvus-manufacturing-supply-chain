@@ -84,6 +84,8 @@ class MilvusVectorStore:
         client = MilvusClient(
             uri=settings.milvus_uri,
             token=settings.milvus_token,
+            user=settings.milvus_user,
+            password=settings.milvus_password,
             db_name=settings.milvus_db_name,
         )
         return cls(

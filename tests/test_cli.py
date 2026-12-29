@@ -52,6 +52,23 @@ def test_index_command(capsys: pytest.CaptureFixture[str]) -> None:
     assert json.loads(out) == {"indexed": 26}
 
 
+def test_runtime_options_accepted_after_subcommand(capsys: pytest.CaptureFixture[str]) -> None:
+    code, out, err = _run(capsys, ["index", "--backend", "memory", "--csv", str(DATA_CSV)])
+    assert code == 0
+    assert err == ""
+    assert json.loads(out) == {"indexed": 26}
+
+    code, out, _err = _run(
+        capsys,
+        [
+            "search", "深沟球轴承 6205 双面橡胶密封",
+            "--backend", "memory", "--csv", str(DATA_CSV), "--limit", "1",
+        ],
+    )
+    assert code == 0
+    assert json.loads(out)[0]["material_code"] == "MAT-BRG-6205"
+
+
 def test_index_command_requires_csv(capsys: pytest.CaptureFixture[str]) -> None:
     code, out, err = _run(capsys, ["--backend", "memory", "index"])
     assert code == 1
