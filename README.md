@@ -123,6 +123,7 @@ src/milvus_mssc/
   data_loader.py   # 物料主数据 CSV 加载与校验
 data/material_master.csv  # 26 条示例物料主数据
 docs/architecture.md      # 架构与生产化说明
+docs/hnsw.md              # HNSW 向量索引原理、配置与调优说明
 tests/                    # 单元测试 + 可选集成测试
 ```
 
