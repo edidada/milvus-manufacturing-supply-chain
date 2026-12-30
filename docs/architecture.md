@@ -36,8 +36,8 @@
 ```
 
 - **端口与适配器分离**：`service.py` 只依赖 `Embedder` 与 `VectorStore` 协议，不感知 Milvus SDK；`MilvusVectorStore` 的构造函数接收 `MilvusClient`，只有 `from_settings()` 会真正创建连接。
-- **离线可验证**：`InMemoryVectorStore` 实现了与 Milvus 适配器一致的过滤（分类、适配机型、状态、排除自身）和 RRF 融合（k=60）语义；`FakeMilvusClient` 记录对 pymilvus 的调用，用于校验 Schema、索引参数、过滤表达式和结果解析。因此单元测试与 GitHub Actions 默认任务完全不连接 Milvus。
-- **真实 Milvus 集成测试**：`tests/integration/` 使用 `pytest.mark.integration` 并在未设置 `MSS_RUN_MILVUS_INTEGRATION=1` 或 `MILVUS_URI` 时跳过。
+- **离线可验证**：`InMemoryVectorStore` 实现了与 Milvus 适配器一致的过滤（分类、适配机型、状态、排除自身）和 RRF 融合（k=60）语义；`FakeMilvusClient` 记录对 pymilvus 的调用，用于校验 Schema、索引参数、过滤表达式和结果解析。因此单元测试与 GitHub Actions 的 `test` job 完全不连接 Milvus。
+- **真实 Milvus 端到端测试**：`tests/integration/` 使用 `pytest.mark.integration` 并在未设置 `MSS_RUN_MILVUS_INTEGRATION=1` 或 `MILVUS_URI` 时跳过；GitHub Actions 的 `e2e` job 用官方 compose 启动一次性 Milvus Standalone，针对已构建的 wheel 验证 Schema 契约、四个业务用例、Recall@k、p95 延迟、HTTP 与 CLI 契约。测试标准见 `docs/testing.md`。
 
 ## 3. Collection Schema 与检索流程
 

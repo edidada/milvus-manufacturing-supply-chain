@@ -117,3 +117,86 @@ jobs:
           path: dist/*
           if-no-files-found: error
           retention-days: 14
+
+  e2e:
+    name: E2E (real Milvus v3.0.8 + installed wheel)
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      MILVUS_VERSION: "3.0.8"
+      MILVUS_URI: "http://127.0.0.1:19530"
+      MILVUS_DB_NAME: "default"
+      MSS_RUN_MILVUS_INTEGRATION: "1"
+      E2E_REPORT_DIR: "reports"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Download built distributions
+        uses: actions/download-artifact@v8
+        with:
+          name: python-distributions
+          path: dist
+
+      - name: Create E2E virtual environment from the built wheel
+        run: |
+          python -m venv /tmp/e2e-venv
+          /tmp/e2e-venv/bin/python -m pip install --upgrade pip
+          /tmp/e2e-venv/bin/python -m pip install \
+            dist/*.whl \
+            "pytest==${PYTEST_VERSION}" \
+            "httpx==${HTTPX_VERSION}"
+          /tmp/e2e-venv/bin/python -m pip list
+          /tmp/e2e-venv/bin/milvus-mssc version
+
+      - name: Start ephemeral Milvus standalone (v${{ env.MILVUS_VERSION }})
+        run: |
+          curl -fsSL -o milvus-standalone-docker-compose.yaml \
+            "https://github.com/milvus-io/milvus/releases/download/v${MILVUS_VERSION}/milvus-standalone-docker-compose.yaml"
+          sha256sum milvus-standalone-docker-compose.yaml
+          docker compose version
+          docker compose -f milvus-standalone-docker-compose.yaml up -d
+          for attempt in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:9091/healthz >/dev/null 2>&1 \
+              && /tmp/e2e-venv/bin/python -c "import socket; socket.create_connection(('127.0.0.1', 19530), timeout=2).close()" 2>/dev/null; then
+              echo "Milvus became ready after ${attempt} readiness checks"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::Milvus did not become ready within 180 seconds"
+          docker compose -f milvus-standalone-docker-compose.yaml ps
+          docker compose -f milvus-standalone-docker-compose.yaml logs --no-color
+          exit 1
+
+      - name: Run end-to-end tests against real Milvus
+        run: |
+          mkdir -p reports
+          /tmp/e2e-venv/bin/python -m pytest tests/integration -m integration -q \
+            --junitxml=reports/e2e-junit.xml
+
+      - name: Collect Milvus diagnostics
+        if: always()
+        run: |
+          mkdir -p reports
+          docker compose -f milvus-standalone-docker-compose.yaml ps > reports/milvus-compose-ps.txt 2>&1 || true
+          docker compose -f milvus-standalone-docker-compose.yaml logs --no-color > reports/milvus-compose.log 2>&1 || true
+
+      - name: Stop and remove ephemeral Milvus
+        if: always()
+        run: docker compose -f milvus-standalone-docker-compose.yaml down -v --remove-orphans || true
+
+      - name: Upload E2E evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-reports
+          path: reports/
+          if-no-files-found: warn
+          retention-days: 14

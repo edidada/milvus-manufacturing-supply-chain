@@ -102,10 +102,11 @@ API 文档在服务启动后可访问 `/docs`。
 ## 测试与 CI
 
 - 单元测试全部基于 `InMemoryVectorStore` 与 `FakeMilvusClient`，**不启动、不连接 Milvus**：`poetry run pytest --cov=milvus_mssc`
-- 针对真实 Milvus 的集成测试位于 `tests/integration/`，默认跳过；仅当同时设置 `MSS_RUN_MILVUS_INTEGRATION=1` 和 `MILVUS_URI` 时才会执行。
+- 端到端（E2E）测试位于 `tests/integration/`，使用 `pytest.mark.integration`，默认跳过；仅当同时设置 `MSS_RUN_MILVUS_INTEGRATION=1` 和 `MILVUS_URI` 时执行。覆盖真实 Milvus 的 Schema/索引契约、四个业务用例、Recall@k、p95 延迟冒烟、HTTP（真实 uvicorn 子进程）与 CLI（子进程）契约；详见 `docs/testing.md`。
 - GitHub Actions（`.github/workflows/ci.yml`）：
   1. `test`：Python 3.13 / 3.15 矩阵下 `poetry check --lock` → `poetry install` → `pytest`（覆盖率门槛 75%）。
   2. `package`：`poetry build` 生成官方 PyPI 格式的 sdist 与 wheel → `twine check` → 在干净 venv 中安装 wheel 并校验版本/入口点 → 用已安装的 wheel 再跑一遍测试 → 上传 `dist/*` 构建产物。
+  3. `e2e`：下载构建产物安装到干净 venv → 用官方 compose 启动一次性 Milvus Standalone v3.0.8 → 就绪探测（`/healthz` + 19530 端口）→ 运行 `pytest tests/integration -m integration` → 上传 JUnit、指标与 Milvus 日志（`e2e-reports`）→ 销毁环境。
 
 ## 目录结构
 
@@ -124,6 +125,7 @@ src/milvus_mssc/
 data/material_master.csv  # 26 条示例物料主数据
 docs/architecture.md      # 架构与生产化说明
 docs/hnsw.md              # HNSW 向量索引原理、配置与调优说明
+docs/testing.md           # 测试体系与 E2E 测试标准（2026-12 对齐）
 tests/                    # 单元测试 + 可选集成测试
 ```
 
