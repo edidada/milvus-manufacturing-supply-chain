@@ -94,6 +94,23 @@ def e2e_client(e2e_settings: Settings) -> Iterator[Any]:
 
 
 @pytest.fixture(scope="session")
+def collection_count(e2e_client: Any, e2e_settings: Settings) -> Callable[[], int]:
+    """Authoritative row count via ``count(*)`` query (stats can lag behind upserts)."""
+
+    def _count() -> int:
+        rows = e2e_client.query(
+            collection_name=e2e_settings.collection_name,
+            filter="",
+            output_fields=["count(*)"],
+        )
+        if not rows:
+            return 0
+        return int(rows[0]["count(*)"])
+
+    return _count
+
+
+@pytest.fixture(scope="session")
 def e2e_store(e2e_client: Any, e2e_settings: Settings) -> MilvusVectorStore:
     return MilvusVectorStore(
         e2e_client,

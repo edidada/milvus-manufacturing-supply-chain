@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 
 import pytest
 
@@ -34,11 +35,11 @@ EXPECTED_OPENAPI_PATHS = {
 }
 
 
-def _wait_for_count(store: MilvusVectorStore, expected: int, timeout: float = 20.0) -> int:
+def _wait_for_count(count_fn: Callable[[], int], expected: int, timeout: float = 20.0) -> int:
     deadline = time.monotonic() + timeout
     last = -1
     while time.monotonic() < deadline:
-        last = store.count()
+        last = count_fn()
         if last == expected:
             return last
         time.sleep(0.5)
@@ -122,8 +123,14 @@ def test_http_classify_match_and_procurement_advice(http_client) -> None:
     assert advice_body["recommended_action"] == "continue_supplier"
 
 
-def test_http_put_material_round_trip(http_client, e2e_store: MilvusVectorStore, e2e_records) -> None:
-    baseline = _wait_for_count(e2e_store, len(e2e_records))
+def test_http_put_material_round_trip(
+    http_client,
+    e2e_store: MilvusVectorStore,
+    e2e_records,
+    collection_count: Callable[[], int],
+) -> None:
+    baseline = len(e2e_records)
+    _wait_for_count(collection_count, baseline)
     material = {
         "material_code": "MAT-HTTP-TMP-01",
         "description": "HTTP 端到端测试专用 高压变频器 380V 45kW 矢量控制 IP54",
@@ -139,7 +146,7 @@ def test_http_put_material_round_trip(http_client, e2e_store: MilvusVectorStore,
     assert put_response.status_code == 200
     assert put_response.json() == {"indexed": 1}
     try:
-        _wait_for_count(e2e_store, baseline + 1)
+        _wait_for_count(collection_count, baseline + 1)
         search = http_client.post(
             "/materials/search",
             json={"query": material["description"], "limit": 3},
@@ -152,7 +159,7 @@ def test_http_put_material_round_trip(http_client, e2e_store: MilvusVectorStore,
         assert e2e_store.delete_materials(["MAT-HTTP-TMP-01"]) >= 1
 
     assert e2e_store.get_by_code("MAT-HTTP-TMP-01") is None
-    _wait_for_count(e2e_store, baseline)
+    _wait_for_count(collection_count, baseline)
 
 
 def test_http_validation_and_error_contract(http_client) -> None:

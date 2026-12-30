@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import time
+from collections.abc import Callable
 
 import pytest
 
@@ -28,11 +29,11 @@ LABELED_QUERIES: tuple[tuple[str, str], ...] = (
 )
 
 
-def _wait_for_count(store: MilvusVectorStore, expected: int, timeout: float = 20.0) -> int:
+def _wait_for_count(count_fn: Callable[[], int], expected: int, timeout: float = 20.0) -> int:
     deadline = time.monotonic() + timeout
     last = -1
     while time.monotonic() < deadline:
-        last = store.count()
+        last = count_fn()
         if last == expected:
             return last
         time.sleep(0.5)
@@ -238,6 +239,7 @@ def test_upsert_get_search_delete_round_trip(
     e2e_service: MaterialIntelligenceService,
     e2e_store: MilvusVectorStore,
     e2e_records: list[MaterialRecord],
+    collection_count: Callable[[], int],
 ) -> None:
     baseline = len(e2e_records)
     material = MaterialRecord(
@@ -255,7 +257,7 @@ def test_upsert_get_search_delete_round_trip(
         assert stored is not None
         assert stored.description == material.description
         assert stored.compatible_models == material.compatible_models
-        _wait_for_count(e2e_store, baseline + 1)
+        _wait_for_count(collection_count, baseline + 1)
 
         hits = e2e_service.search_materials(material.description, limit=3)
         assert hits[0].material_code == material.material_code
@@ -273,7 +275,7 @@ def test_upsert_get_search_delete_round_trip(
         assert e2e_store.delete_materials([material.material_code]) >= 1
 
     assert e2e_store.get_by_code(material.material_code) is None
-    _wait_for_count(e2e_store, baseline)
+    _wait_for_count(collection_count, baseline)
 
 
 def test_invalid_requests_fail_fast_without_corrupting_state(

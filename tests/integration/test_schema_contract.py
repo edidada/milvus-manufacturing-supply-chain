@@ -7,9 +7,10 @@ field types, the BM25 function, the HNSW parameters and the idempotent provision
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 
 import pytest
-from pymilvus import DataType
+from pymilvus import DataType, FunctionType
 
 from milvus_mssc.domain import MaterialRecord
 from milvus_mssc.milvus_store import DENSE_FIELD, SPARSE_FIELD, MilvusVectorStore
@@ -30,11 +31,11 @@ EXPECTED_FIELDS = {
 }
 
 
-def _wait_for_count(store: MilvusVectorStore, expected: int, timeout: float = 20.0) -> int:
+def _wait_for_count(count_fn: Callable[[], int], expected: int, timeout: float = 20.0) -> int:
     deadline = time.monotonic() + timeout
     last = -1
     while time.monotonic() < deadline:
-        last = store.count()
+        last = count_fn()
         if last == expected:
             return last
         time.sleep(0.5)
@@ -103,7 +104,8 @@ def test_collection_schema_matches_contract(e2e_client, e2e_settings, e2e_servic
     assert bm25 is not None, f"BM25 function missing from schema: {functions}"
     assert list(bm25["input_field_names"]) == ["description"]
     assert list(bm25["output_field_names"]) == [SPARSE_FIELD]
-    assert "BM25" in str(bm25["type"]).upper()
+    function_type = bm25["type"]
+    assert function_type == FunctionType.BM25 or getattr(function_type, "name", None) == "BM25"
 
 
 def test_indexes_match_contract(e2e_client, e2e_settings, e2e_service) -> None:
@@ -138,16 +140,17 @@ def test_provisioning_is_idempotent_and_count_matches_dataset(
     e2e_service,
     e2e_store: MilvusVectorStore,
     e2e_records: list[MaterialRecord],
+    collection_count: Callable[[], int],
 ) -> None:
     expected = len(e2e_records)
     assert expected == 26
-    _wait_for_count(e2e_store, expected)
+    _wait_for_count(collection_count, expected)
 
     # Re-indexing the same records must upsert in place, never duplicate rows.
     assert e2e_service.index_materials(e2e_records) == expected
-    _wait_for_count(e2e_store, expected)
+    _wait_for_count(collection_count, expected)
 
     # ensure_collection is idempotent even when called repeatedly.
     e2e_store.ensure_collection()
     e2e_store.ensure_collection()
-    assert e2e_store.count() == expected
+    assert collection_count() == expected
